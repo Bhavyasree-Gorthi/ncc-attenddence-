@@ -6,6 +6,7 @@ import { LogOut, Menu, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import nccLogo from "@/assets/ncc-logo.png";
 
+
 interface DashboardLayoutProps {
   children: ReactNode;
   role: string;
@@ -47,7 +48,6 @@ const DashboardLayout = ({ children, role, sidebar }: DashboardLayoutProps) => {
       // But if you want to enforce strict role -> route matching, you can uncomment:
       // if (s.role !== role) navigate(`/dashboard/${s.role}`);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const handleLogout = () => {

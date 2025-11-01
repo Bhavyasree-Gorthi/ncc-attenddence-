@@ -1,6 +1,6 @@
 // src/data/mockData.ts
 // Mock dataset with full offline CRUD and per-day attendance (30 days).
-// Persists to localStorage. Exports default object and named helpers.
+// Persists to localStorage. Used for CO/ANO dashboards with Upload functionality.
 
 export type Cadet = {
   id: string;
@@ -10,9 +10,10 @@ export type Cadet = {
   rank?: string;
   camps_attended?: number;
   camp_names?: string[];
-  attendance_class?: string; // D+N (percentage-like)
-  attendance_days: boolean[]; // 30 days
+  attendance_class?: string;
+  attendance_days: boolean[];
   is_present?: boolean;
+  picture_url?: string;
   created_at?: string;
   updated_at?: string;
 };
@@ -34,7 +35,7 @@ export type UserRole = {
 
 const now = () => new Date().toISOString();
 const DAYS = 30;
-const LS_KEY = "ncc_mock_v2";
+const LS_KEY = "ncc_mock_v3";
 
 /* ---------- Institutions ---------- */
 export const institutions: Institution[] = [
@@ -47,411 +48,40 @@ export const institutions: Institution[] = [
   { id: "inst-zph", name: "ZPH School", type: "jw", created_at: now() },
 ];
 
-/* ---------- Base Cadets (from your SQL) ---------- */
-/* We'll include the cadets you gave explicitly and then generate extras to reach 40 total. */
-const baseCadetsPartial: Omit<Cadet, "id" | "attendance_days" | "created_at" | "updated_at">[] = [
-  // SRIT (5)
-  {
-    institution_id: "inst-srit",
-    name: "Cadet Priya Sharma",
-    regimental_number: "AP/06/SW/001",
-    rank: "Sergeant",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "AAC 2024"],
-    attendance_class: "D+25",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srit",
-    name: "Cadet Anjali Reddy",
-    regimental_number: "AP/06/SW/002",
-    rank: "Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "CATC 2024", "ATC 2024"],
-    attendance_class: "D+20",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srit",
-    name: "Cadet Divya Kumar",
-    regimental_number: "AP/06/SW/003",
-    rank: "Lance Corporal",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "CATC 2024"],
-    attendance_class: "D+15",
-    is_present: false,
-  },
-  {
-    institution_id: "inst-srit",
-    name: "Cadet Sneha Patel",
-    regimental_number: "AP/06/SW/004",
-    rank: "Cadet",
-    camps_attended: 5,
-    camp_names: ["RDC 2024", "AITSC 2024", "ATC 2024", "AAC 2024", "MC 2024"],
-    attendance_class: "D+28",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srit",
-    name: "Cadet Lakshmi Naidu",
-    regimental_number: "AP/06/SW/005",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+8",
-    is_present: false,
-  },
-
-  // JNTUA (5)
-  {
-    institution_id: "inst-jntua",
-    name: "Cadet Kavya Reddy",
-    regimental_number: "AP/06/SW/006",
-    rank: "Sergeant",
-    camps_attended: 6,
-    camp_names: ["RDC 2024", "AITSC 2024", "ALC 2024", "AAC 2024", "MC 2024", "CATC 2024"],
-    attendance_class: "D+30",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-jntua",
-    name: "Cadet Meera Singh",
-    regimental_number: "AP/06/SW/007",
-    rank: "Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "AAC 2024"],
-    attendance_class: "D+22",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-jntua",
-    name: "Cadet Neha Agarwal",
-    regimental_number: "AP/06/SW/008",
-    rank: "Lance Corporal",
-    camps_attended: 2,
-    camp_names: ["CATC 2024", "ATC 2024"],
-    attendance_class: "D+12",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-jntua",
-    name: "Cadet Pooja Verma",
-    regimental_number: "AP/06/SW/009",
-    rank: "Cadet",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "CATC 2024"],
-    attendance_class: "D+24",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-jntua",
-    name: "Cadet Riya Joshi",
-    regimental_number: "AP/06/SW/010",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+5",
-    is_present: false,
-  },
-
-  // PVKK (5)
-  {
-    institution_id: "inst-pvkk",
-    name: "Cadet Shalini Gupta",
-    regimental_number: "AP/06/SW/011",
-    rank: "Sergeant",
-    camps_attended: 5,
-    camp_names: ["RDC 2024", "AITSC 2024", "ALC 2024", "AAC 2024", "ATC 2024"],
-    attendance_class: "D+27",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-pvkk",
-    name: "Cadet Tanvi Mehta",
-    regimental_number: "AP/06/SW/012",
-    rank: "Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "CATC 2024"],
-    attendance_class: "D+18",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-pvkk",
-    name: "Cadet Uma Desai",
-    regimental_number: "AP/06/SW/013",
-    rank: "Lance Corporal",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "AAC 2024"],
-    attendance_class: "D+10",
-    is_present: false,
-  },
-  {
-    institution_id: "inst-pvkk",
-    name: "Cadet Vani Krishna",
-    regimental_number: "AP/06/SW/014",
-    rank: "Cadet",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "CATC 2024"],
-    attendance_class: "D+23",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-pvkk",
-    name: "Cadet Yashika Rao",
-    regimental_number: "AP/06/SW/015",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+7",
-    is_present: false,
-  },
-
-  // KSN (5)
-  {
-    institution_id: "inst-ksn",
-    name: "Cadet Zoya Khan",
-    regimental_number: "AP/06/SW/016",
-    rank: "Sergeant",
-    camps_attended: 5,
-    camp_names: ["RDC 2024", "AITSC 2024", "ALC 2024", "AAC 2024", "MC 2024"],
-    attendance_class: "D+29",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-ksn",
-    name: "Cadet Aarti Nair",
-    regimental_number: "AP/06/SW/017",
-    rank: "Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "CATC 2024"],
-    attendance_class: "D+21",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-ksn",
-    name: "Cadet Bhavna Iyer",
-    regimental_number: "AP/06/SW/018",
-    rank: "Lance Corporal",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "CATC 2024"],
-    attendance_class: "D+14",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-ksn",
-    name: "Cadet Chitra Pillai",
-    regimental_number: "AP/06/SW/019",
-    rank: "Cadet",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "AAC 2024"],
-    attendance_class: "D+25",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-ksn",
-    name: "Cadet Diya Menon",
-    regimental_number: "AP/06/SW/020",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+6",
-    is_present: false,
-  },
-
-  // Arts (5)
-  {
-    institution_id: "inst-arts",
-    name: "Cadet Esha Bhat",
-    regimental_number: "AP/06/SW/021",
-    rank: "Sergeant",
-    camps_attended: 6,
-    camp_names: ["RDC 2024", "AITSC 2024", "ALC 2024", "AAC 2024", "MC 2024", "CATC 2024"],
-    attendance_class: "D+30",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-arts",
-    name: "Cadet Fatima Begum",
-    regimental_number: "AP/06/SW/022",
-    rank: "Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "AAC 2024"],
-    attendance_class: "D+19",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-arts",
-    name: "Cadet Geetha Rao",
-    regimental_number: "AP/06/SW/023",
-    rank: "Lance Corporal",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "CATC 2024"],
-    attendance_class: "D+11",
-    is_present: false,
-  },
-  {
-    institution_id: "inst-arts",
-    name: "Cadet Harini Reddy",
-    regimental_number: "AP/06/SW/024",
-    rank: "Cadet",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "CATC 2024"],
-    attendance_class: "D+26",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-arts",
-    name: "Cadet Ishita Sharma",
-    regimental_number: "AP/06/SW/025",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+9",
-    is_present: false,
-  },
-
-  // Sri Vani (5)
-  {
-    institution_id: "inst-srivani",
-    name: "Cadet Jhanvi Malhotra",
-    regimental_number: "AP/06/JW/001",
-    rank: "Junior Under Officer",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "CATC 2024"],
-    attendance_class: "D+22",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srivani",
-    name: "Cadet Khushi Kapoor",
-    regimental_number: "AP/06/JW/002",
-    rank: "Sergeant",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "CATC 2024"],
-    attendance_class: "D+16",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srivani",
-    name: "Cadet Lavanya Reddy",
-    regimental_number: "AP/06/JW/003",
-    rank: "Corporal",
-    camps_attended: 2,
-    camp_names: ["RDC 2024", "ATC 2024"],
-    attendance_class: "D+13",
-    is_present: false,
-  },
-  {
-    institution_id: "inst-srivani",
-    name: "Cadet Mira Patel",
-    regimental_number: "AP/06/JW/004",
-    rank: "Lance Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "CATC 2024"],
-    attendance_class: "D+20",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-srivani",
-    name: "Cadet Nandini Singh",
-    regimental_number: "AP/06/JW/005",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+8",
-    is_present: false,
-  },
-
-  // ZPH (5)
-  {
-    institution_id: "inst-zph",
-    name: "Cadet Ojaswi Kumar",
-    regimental_number: "AP/06/JW/006",
-    rank: "Junior Under Officer",
-    camps_attended: 4,
-    camp_names: ["RDC 2024", "ATC 2024", "ALC 2024", "CATC 2024"],
-    attendance_class: "D+24",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-zph",
-    name: "Cadet Prisha Agarwal",
-    regimental_number: "AP/06/JW/007",
-    rank: "Sergeant",
-    camps_attended: 2,
-    camp_names: ["ATC 2024", "AAC 2024"],
-    attendance_class: "D+15",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-zph",
-    name: "Cadet Rani Verma",
-    regimental_number: "AP/06/JW/008",
-    rank: "Corporal",
-    camps_attended: 2,
-    camp_names: ["CATC 2024", "ATC 2024"],
-    attendance_class: "D+12",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-zph",
-    name: "Cadet Sahana Gupta",
-    regimental_number: "AP/06/JW/009",
-    rank: "Lance Corporal",
-    camps_attended: 3,
-    camp_names: ["RDC 2024", "ATC 2024", "CATC 2024"],
-    attendance_class: "D+21",
-    is_present: true,
-  },
-  {
-    institution_id: "inst-zph",
-    name: "Cadet Tanya Mehta",
-    regimental_number: "AP/06/JW/010",
-    rank: "Cadet",
-    camps_attended: 1,
-    camp_names: ["ATC 2024"],
-    attendance_class: "D+7",
-    is_present: false,
-  },
-];
-
-/* ---------- Expand to 40 cadets if needed ---------- */
+/* ---------- Helper Functions ---------- */
 function makeId(prefix = "") {
   return prefix + Math.random().toString(36).slice(2, 9);
 }
-const baseCount = baseCadetsPartial.length; // currently 35 in above list
-const needed = Math.max(0, 40 - baseCount);
 
-const generatedExtras: Cadet[] = [];
-// Round-robin fill across institutions to create extras
-const instIds = institutions.map((i) => i.id);
-for (let i = 0; i < needed; i++) {
-  const inst = instIds[i % instIds.length];
-  const id = makeId("cadet-");
-  generatedExtras.push({
-    id,
-    institution_id: inst,
-    name: `New Cadet ${i + 1}`,
-    regimental_number: `AP/06/GEN/${100 + i}`,
-    rank: "Cadet",
-    camps_attended: 0,
-    camp_names: [],
-    attendance_class: "D+0",
-    attendance_days: Array(DAYS).fill(false),
-    is_present: false,
+function randomAttendance(): boolean[] {
+  return Array.from({ length: DAYS }, () => Math.random() > 0.3);
+}
+
+/* ---------- Initial Cadet Dataset ---------- */
+export const cadets: Cadet[] = [];
+
+for (let i = 0; i < 40; i++) {
+  const inst = institutions[i % institutions.length];
+  const presentDays = randomAttendance();
+  cadets.push({
+    id: makeId("cad-"),
+    institution_id: inst.id,
+    name: `Cadet ${inst.name.split(" ")[0]} ${i + 1}`,
+    regimental_number: `AP/06/${inst.type.toUpperCase()}/${(i + 1)
+      .toString()
+      .padStart(3, "0")}`,
+    rank: ["Cadet", "Corporal", "Sergeant", "Lance Corporal"][i % 4],
+    camps_attended: Math.floor(Math.random() * 5),
+    camp_names: ["RDC", "ATC", "CATC", "ALC", "AAC"]
+      .sort(() => 0.5 - Math.random())
+      .slice(0, Math.floor(Math.random() * 3) + 1),
+    attendance_days: presentDays,
+    attendance_class: `D+${presentDays.filter(Boolean).length}`,
+    is_present: presentDays[DAYS - 1],
     created_at: now(),
     updated_at: now(),
   });
 }
-
-/* ---------- Build final cadets array ---------- */
-export const cadets: Cadet[] = baseCadetsPartial.map((c) => ({
-  id: makeId("cad-"),
-  ...c,
-  attendance_days: Array(DAYS).fill(false), // per your request: start all days false
-  created_at: now(),
-  updated_at: now(),
-})).concat(generatedExtras);
 
 /* ---------- Users ---------- */
 export const users: UserRole[] = [
@@ -461,7 +91,7 @@ export const users: UserRole[] = [
   { id: "user-cto", email: "cto@ncc.com", role: "cto", password: "1234", name: "CTO" },
 ];
 
-/* ---------- Persistence helpers ---------- */
+/* ---------- Persistence ---------- */
 function saveState() {
   try {
     const payload = { institutions, cadets, users };
@@ -476,9 +106,7 @@ function loadState() {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.cadets) {
-      // replace cadets array contents
-      // keep the exported reference but mutate in place
+    if (parsed?.cadets) {
       cadets.splice(0, cadets.length, ...parsed.cadets);
     }
   } catch (e) {
@@ -487,35 +115,36 @@ function loadState() {
 }
 loadState();
 
-/* ---------- Utility & async-sim ---------- */
-const sleep = <T,>(v: T, ms = 120) => new Promise<T>((res) => setTimeout(() => res(v), ms));
+/* ---------- Utils ---------- */
+const sleep = <T,>(v: T, ms = 100) => new Promise<T>((res) => setTimeout(() => res(v), ms));
 
+/* ---------- Institution API ---------- */
 export async function getAllInstitutions() {
-  return sleep(institutions.slice());
+  return sleep([...institutions]);
 }
 
 export async function getInstitutionsByType(type: "sw" | "jw") {
   return sleep(institutions.filter((i) => i.type === type));
 }
 
+/* ---------- Cadet API ---------- */
 export async function getCadetsByInstitution(institutionId: string) {
   return sleep(cadets.filter((c) => c.institution_id === institutionId).map((c) => ({ ...c })));
 }
 
-/* ---------- CRUD ---------- */
-
 export async function addCadet(partial: Partial<Cadet>) {
   const newCadet: Cadet = {
     id: makeId("cad-"),
-    institution_id: partial.institution_id || institutions[0].id,
+    institution_id: partial.institution_id!,
     name: partial.name || "New Cadet",
-    regimental_number: partial.regimental_number || `AP/06/NEW/${Math.floor(Math.random() * 1000)}`,
+    regimental_number:
+      partial.regimental_number || `AP/06/NEW/${Math.floor(Math.random() * 1000)}`,
     rank: partial.rank || "Cadet",
     camps_attended: partial.camps_attended ?? 0,
     camp_names: partial.camp_names ?? [],
-    attendance_class: partial.attendance_class ?? "D+0",
     attendance_days: partial.attendance_days ?? Array(DAYS).fill(false),
-    is_present: partial.is_present ?? false,
+    attendance_class: partial.attendance_class ?? "D+0",
+    is_present: false,
     created_at: now(),
     updated_at: now(),
   };
@@ -527,15 +156,13 @@ export async function addCadet(partial: Partial<Cadet>) {
 export async function editCadet(cadetId: string, patch: Partial<Cadet>) {
   const idx = cadets.findIndex((c) => c.id === cadetId);
   if (idx === -1) throw new Error("Cadet not found");
-  const updated: Cadet = {
+  const updated = {
     ...cadets[idx],
     ...patch,
     updated_at: now(),
   };
-  // If attendance_days changed, ensure length
   if (patch.attendance_days) {
-    updated.attendance_days = (patch.attendance_days as boolean[]).slice(0, DAYS);
-    updated.attendance_class = `D+${updated.attendance_days.filter(Boolean).length}`;
+    updated.attendance_class = `D+${patch.attendance_days.filter(Boolean).length}`;
   }
   cadets[idx] = updated;
   saveState();
@@ -555,14 +182,32 @@ export async function updateCadetAttendance(cadetId: string, attendance_days: bo
   if (idx === -1) throw new Error("Cadet not found");
   cadets[idx].attendance_days = attendance_days.slice(0, DAYS);
   cadets[idx].attendance_class = `D+${cadets[idx].attendance_days.filter(Boolean).length}`;
-  cadets[idx].is_present = cadets[idx].attendance_days[DAYS - 1] ?? cadets[idx].is_present;
+  cadets[idx].is_present = cadets[idx].attendance_days[DAYS - 1];
   cadets[idx].updated_at = now();
   saveState();
   return sleep({ ...cadets[idx] });
 }
 
-/* ---------- Auth helpers ---------- */
+/* ---------- Save Attendance for Institution ---------- */
+export async function saveAttendance(institutionId: string, updatedCadets: Cadet[]) {
+  const ids = updatedCadets.map((c) => c.id);
+  for (let i = 0; i < cadets.length; i++) {
+    if (cadets[i].institution_id === institutionId && ids.includes(cadets[i].id)) {
+      const newC = updatedCadets.find((c) => c.id === cadets[i].id)!;
+      cadets[i] = {
+        ...cadets[i],
+        attendance_days: [...newC.attendance_days],
+        attendance_class: `D+${newC.attendance_days.filter(Boolean).length}`,
+        is_present: newC.attendance_days[DAYS - 1],
+        updated_at: now(),
+      };
+    }
+  }
+  saveState();
+  return sleep(true);
+}
 
+/* ---------- Auth ---------- */
 export async function getUserByEmail(email: string) {
   const u = users.find((x) => x.email.toLowerCase() === email.toLowerCase()) || null;
   return sleep(u);
@@ -575,7 +220,6 @@ export async function checkPassword(email: string, password: string) {
 }
 
 /* ---------- Aggregates ---------- */
-
 export async function getAggregatedStats(cadetType: "sw" | "jw") {
   const insts = institutions.filter((i) => i.type === cadetType);
   const instIds = insts.map((i) => i.id);
@@ -591,11 +235,12 @@ export async function getAggregatedStats(cadetType: "sw" | "jw") {
   };
 }
 
-/* ---------- Default export ---------- */
-const defaultExport = {
+/* ---------- Default Export ---------- */
+export default {
   institutions,
   cadets,
   users,
+  saveState,
   getAllInstitutions,
   getInstitutionsByType,
   getCadetsByInstitution,
@@ -603,9 +248,8 @@ const defaultExport = {
   editCadet,
   deleteCadet,
   updateCadetAttendance,
+  saveAttendance, // ✅ newly added
   getUserByEmail,
   checkPassword,
   getAggregatedStats,
 };
-
-export default defaultExport;

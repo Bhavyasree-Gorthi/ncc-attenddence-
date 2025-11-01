@@ -1,4 +1,3 @@
-// src/pages/Login.tsx
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -11,8 +10,8 @@ import nccLogo from "@/assets/ncc-logo.png";
 import mockData from "@/data/mockData";
 
 const Login = () => {
-  const [email, setEmail] = useState("co@ncc.com");
-  const [password, setPassword] = useState("1234");
+  const [email, setEmail] = useState("");          // <-- changed
+  const [password, setPassword] = useState("");    // <-- changed
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -20,13 +19,9 @@ const Login = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-
     try {
-      // Check against mock dataset
       const user = await mockData.checkPassword(email.trim(), password);
       if (!user) throw new Error("Invalid email or password");
-
-      // Store session in localStorage
       const session = {
         id: user.id,
         email: user.email,
@@ -35,17 +30,15 @@ const Login = () => {
         loggedAt: new Date().toISOString(),
       };
       localStorage.setItem("ncc_session", JSON.stringify(session));
-
       toast({
         title: "Login Successful",
         description: `Welcome, ${user.role.toUpperCase()}!`,
       });
-
       navigate(`/dashboard/${user.role}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Login Failed",
-        description: error?.message || "Invalid credentials",
+        description: (error as Error)?.message || "Invalid credentials",
         variant: "destructive",
       });
     } finally {
@@ -102,7 +95,6 @@ const Login = () => {
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
             <p>Authorized personnel only</p>
-           
           </div>
         </CardContent>
       </Card>

@@ -1,4 +1,3 @@
-// src/components/AttendanceView.tsx
 import { useEffect, useState, useCallback } from "react";
 import mockData, { Cadet, Institution } from "@/data/mockData";
 import { useToast } from "@/hooks/use-toast";
@@ -13,17 +12,31 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from "recharts";
-import { Plus, Edit, Trash2 } from "lucide-react";
+import { Plus, Edit, Trash2, Upload } from "lucide-react";
 
 interface Props {
   cadetType: "sw" | "jw";
-  role: string; // 'co' full, 'ano' add-only
+  role: string; // 'co' | 'ano' etc.
 }
 
 const DAYS = 30;
 const DAY_LABELS = Array.from({ length: DAYS }, (_, i) => `D+${i + 1}`);
 
+// Camp type and example camps data
+type Camp = {
+  id: string;
+  name: string;
+  picture_url: string;
+};
+
+const CAMPS: Camp[] = [
+  { id: "camp-rdc", name: "RDC", picture_url: "/images/camps/rdc.jpg" },
+  { id: "camp-atc", name: "ATC", picture_url: "/images/camps/atc.jpg" },
+  { id: "camp-catc", name: "CATC", picture_url: "/images/camps/catc.jpg" },
+];
+
 const AttendanceView = ({ cadetType, role }: Props) => {
+  // States from your code
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [selectedInstitution, setSelectedInstitution] = useState<string | null>(null);
   const [cadets, setCadets] = useState<Cadet[]>([]);
@@ -31,16 +44,32 @@ const AttendanceView = ({ cadetType, role }: Props) => {
   const [loadingCadets, setLoadingCadets] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Cadet | null>(null);
-  const [newCadet, setNewCadet] = useState({ name: "", regimental_number: "", rank: "", camps_attended: 0, camp_names: "" });
+  const [newCadet, setNewCadet] = useState({
+    name: "",
+    regimental_number: "",
+    rank: "",
+    camps_attended: 0,
+    camp_names: "",
+  });
+  const [addingInstitution, setAddingInstitution] = useState(false);
+  const [newInstitutionName, setNewInstitutionName] = useState("");
+  const [newInstitutionType, setNewInstitutionType] = useState<"sw" | "jw">(cadetType);
+
+  // Camps section states
+  const [selectedCamp, setSelectedCamp] = useState<string | null>(null);
+  const [campInstitutions, setCampInstitutions] = useState<Institution[]>([]);
+  const [selectedCampInstitution, setSelectedCampInstitution] = useState<string | null>(null);
+  const [campCadets, setCampCadets] = useState<Cadet[]>([]);
 
   const { toast } = useToast();
 
-  // --- Load Institutions ---
+  /* -------- Load Institutions -------- */
   const loadInstitutions = useCallback(async () => {
     setLoadingInst(true);
     try {
       const data = await mockData.getInstitutionsByType(cadetType);
       setInstitutions(data);
+      setNewInstitutionType(cadetType);
     } catch (e) {
       toast({ title: "Error", description: (e as Error).message, variant: "destructive" });
     } finally {
@@ -48,7 +77,7 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     }
   }, [cadetType, toast]);
 
-  // --- Load Cadets ---
+  /* -------- Load Cadets -------- */
   const loadCadets = useCallback(async () => {
     if (!selectedInstitution) return;
     setLoadingCadets(true);
@@ -66,69 +95,135 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     }
   }, [selectedInstitution, toast]);
 
-  useEffect(() => { loadInstitutions(); }, [loadInstitutions]);
-  useEffect(() => { loadCadets(); }, [loadCadets]);
+  useEffect(() => {
+    loadInstitutions();
+  }, [loadInstitutions]);
 
-  // --- Toggle attendance ---
-  const toggleCell = async (cadetId: string, dayIndex: number) => {
-    if (role === "ano") {
-      const cadet = cadets.find((c) => c.id === cadetId);
-      const current = cadet?.attendance_days?.[dayIndex];
-      // Allow ANO: only set absent (false) to present (true)
-      if (!current) {
-        setCadets((prev) =>
-          prev.map((c) => {
-            if (c.id !== cadetId) return c;
-            const days = [...(c.attendance_days ?? Array(DAYS).fill(false))];
-            days[dayIndex] = true;
-            return { ...c, attendance_days: days };
-          })
-        );
-        try {
-          const days = cadet ? (cadet.attendance_days ?? Array(DAYS).fill(false)).slice() : Array(DAYS).fill(false);
-          days[dayIndex] = true;
-          const updated = await mockData.updateCadetAttendance(cadetId, days);
-          setCadets((prev) => prev.map((p) => (p.id === cadetId ? updated : p)));
-        } catch (e) {
-          toast({ title: "Save failed", description: (e as Error).message, variant: "destructive" });
-          await loadCadets();
-        }
-      } else {
-        toast({
-          title: "Permission denied",
-          description: "ANO can only mark attendance from absent to present once.",
-          variant: "destructive",
-        });
-      }
+  useEffect(() => {
+    loadCadets();
+  }, [loadCadets]);
+
+  /* -------- Camps institutions update -------- */
+  useEffect(() => {
+    if (!selectedCamp) {
+      setCampInstitutions([]);
+      setSelectedCampInstitution(null);
+      setCampCadets([]);
       return;
     }
-    if (role !== "co") {
-      toast({ title: "Permission denied", description: "Only CO can edit attendance.", variant: "destructive" });
+    // For demo, allow all institutions for all camps; adjust logic as needed
+    setCampInstitutions(institutions);
+    setSelectedCampInstitution(null);
+    setCampCadets([]);
+  }, [selectedCamp, institutions]);
+
+  /* -------- Filter cadets for camp & institution -------- */
+  useEffect(() => {
+    if (!selectedCamp || !selectedCampInstitution) {
+      setCampCadets([]);
       return;
     }
-    // CO: can freely toggle
-    setCadets((prev) => prev.map((c) => {
-      if (c.id !== cadetId) return c;
-      const days = (c.attendance_days ?? Array(DAYS).fill(false)).slice();
-      days[dayIndex] = !days[dayIndex];
-      return { ...c, attendance_days: days, attendance_class: `D+${days.filter(Boolean).length}` };
-    }));
+    const campName = CAMPS.find((c) => c.id === selectedCamp)?.name ?? "";
+    const filtered = cadets.filter(
+      (cadet) =>
+        cadet.institution_id === selectedCampInstitution &&
+        cadet.camp_names.includes(campName)
+    );
+    setCampCadets(filtered);
+  }, [selectedCamp, selectedCampInstitution, cadets]);
+
+  /* -------- Toggle Attendance -------- */
+  const toggleCell = (cadetId: string, dayIndex: number) => {
+    if (role !== "co" && role !== "ano") {
+      toast({ title: "No permission", description: "You cannot edit attendance." });
+      return;
+    }
+    setCadets((prev) =>
+      prev.map((c) => {
+        if (c.id !== cadetId) return c;
+        const days = c.attendance_days.slice();
+        days[dayIndex] = !days[dayIndex];
+        return {
+          ...c,
+          attendance_days: days,
+          attendance_class: `D+${days.filter(Boolean).length}`,
+          is_present: days[DAYS - 1],
+        };
+      })
+    );
+  };
+
+  /* -------- Upload Attendance -------- */
+  const handleUpload = async () => {
+    if (!selectedInstitution) {
+      toast({ title: "Select an institution first" });
+      return;
+    }
     try {
-      const cadet = cadets.find((c) => c.id === cadetId);
-      const days = cadet ? (cadet.attendance_days ?? Array(DAYS).fill(false)).slice() : Array(DAYS).fill(false);
-      days[dayIndex] = !days[dayIndex];
-      const updated = await mockData.updateCadetAttendance(cadetId, days);
-      setCadets((prev) => prev.map((p) => (p.id === cadetId ? updated : p)));
+      await mockData.saveAttendance(selectedInstitution, cadets);
+      toast({
+        title: "Attendance Uploaded",
+        description:
+          role === "ano"
+            ? "Your changes are now saved until you leave this page."
+            : "All changes have been saved permanently.",
+      });
     } catch (e) {
-      toast({ title: "Save failed", description: (e as Error).message, variant: "destructive" });
-      await loadCadets();
+      toast({ title: "Upload failed", description: (e as Error).message, variant: "destructive" });
     }
   };
 
-  // --- Add Cadet ---
+  /* -------- Download Attendance CSV -------- */
+  const downloadAttendance = () => {
+    if (!selectedInstitution) {
+      toast({ title: "Select an institution first" });
+      return;
+    }
+    if (cadets.length === 0) {
+      toast({ title: "No cadets to download" });
+      return;
+    }
+    const headers = [
+      "Name",
+      "Regimental Number",
+      "Rank",
+      "Camps Attended",
+      "Camp Names",
+      ...DAY_LABELS,
+    ];
+
+    const rows = cadets.map((c) => [
+      c.name,
+      c.regimental_number,
+      c.rank || "",
+      c.camps_attended?.toString() || "0",
+      c.camp_names?.join("; ") || "",
+      ...c.attendance_days.map((p) => (p ? "Present" : "Absent")),
+    ]);
+
+    const csvContent =
+      [headers.join(","), ...rows.map((r) => r.map((f) => `"${f}"`).join(","))].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `${selectedInst?.name}-attendance.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  /* -------- Add Cadet -------- */
   const submitAdd = async () => {
-    if (!selectedInstitution) return toast({ title: "Select institution" });
-    if (!newCadet.name || !newCadet.regimental_number) return toast({ title: "Missing fields" });
+    if (!selectedInstitution) {
+      toast({ title: "Select institution" });
+      return;
+    }
+    if (!newCadet.name || !newCadet.regimental_number) {
+      toast({ title: "Missing fields" });
+      return;
+    }
     try {
       const created = await mockData.addCadet({
         institution_id: selectedInstitution,
@@ -141,18 +236,28 @@ const AttendanceView = ({ cadetType, role }: Props) => {
       });
       setCadets((prev) => [created, ...prev]);
       setAdding(false);
-      setNewCadet({ name: "", regimental_number: "", rank: "", camps_attended: 0, camp_names: "" });
+      setNewCadet({
+        name: "",
+        regimental_number: "",
+        rank: "",
+        camps_attended: 0,
+        camp_names: "",
+      });
       toast({ title: "Cadet added successfully" });
     } catch (e) {
       toast({ title: "Add failed", description: (e as Error).message, variant: "destructive" });
     }
   };
 
-  // --- Edit Cadet ---
+  /* -------- Edit Cadet -------- */
   const submitEdit = async () => {
     if (!editing) return;
     if (role !== "co") {
-      toast({ title: "Permission denied", description: "Only CO can edit cadets.", variant: "destructive" });
+      toast({
+        title: "Permission denied",
+        description: "Only CO can edit cadet details.",
+        variant: "destructive",
+      });
       return;
     }
     try {
@@ -165,10 +270,10 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     }
   };
 
-  // --- Delete Cadet ---
+  /* -------- Delete Cadet -------- */
   const handleDelete = async (cadetId: string) => {
     if (role !== "co") {
-      toast({ title: "Permission denied", description: "Only CO can delete cadets.", variant: "destructive" });
+      toast({ title: "Permission denied", description: "Only CO can delete cadets." });
       return;
     }
     if (!confirm("Delete this cadet?")) return;
@@ -181,7 +286,49 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     }
   };
 
-  // --- Charts ---
+  /* -------- Add Institution -------- */
+  const addInstitution = async () => {
+    if (!newInstitutionName.trim()) {
+      toast({ title: "Enter name" });
+      return;
+    }
+    const newInst: Institution = {
+      id: `inst-${Math.random().toString(36).slice(2, 9)}`,
+      name: newInstitutionName.trim(),
+      type: newInstitutionType,
+      created_at: new Date().toISOString(),
+    };
+    setInstitutions((prev) => [...prev, newInst]);
+
+    if (mockData.institutions && Array.isArray(mockData.institutions)) {
+      mockData.institutions.push(newInst);
+      if (mockData.saveState) {
+        mockData.saveState();
+      }
+    }
+
+    setAddingInstitution(false);
+    setNewInstitutionName("");
+    toast({ title: `${newInstitutionType === "sw" ? "College" : "School"} added` });
+  };
+
+  /* -------- Delete Institution -------- */
+  const deleteInstitution = (instId: string) => {
+    if (!confirm("Are you sure you want to delete this?")) return;
+    setInstitutions((prev) => prev.filter((i) => i.id !== instId));
+    if (mockData.institutions && Array.isArray(mockData.institutions)) {
+      const idx = mockData.institutions.findIndex((i) => i.id === instId);
+      if (idx !== -1) {
+        mockData.institutions.splice(idx, 1);
+        if (mockData.saveState) {
+          mockData.saveState();
+        }
+      }
+    }
+    toast({ title: `${cadetType === "sw" ? "College" : "School"} deleted` });
+  };
+
+  /* -------- Charts -------- */
   const buildCharts = () => {
     const present = cadets.filter((c) => c.attendance_days[DAYS - 1] ?? c.is_present).length;
     const absent = cadets.length - present;
@@ -189,12 +336,13 @@ const AttendanceView = ({ cadetType, role }: Props) => {
       { name: "Present", value: present, color: "#22c55e" },
       { name: "Absent", value: absent, color: "#ef4444" },
     ];
-    const low = cadets.filter((c) => (c.attendance_days.filter(Boolean).length / DAYS) < 0.2).length;
-    const medium = cadets.filter((c) => {
-      const p = c.attendance_days.filter(Boolean).length / DAYS;
-      return p >= 0.2 && p < 0.5;
-    }).length;
-    const high = cadets.filter((c) => (c.attendance_days.filter(Boolean).length / DAYS) >= 0.5).length;
+    const low = cadets.filter((c) => c.attendance_days.filter(Boolean).length < 6).length;
+    const medium = cadets.filter(
+      (c) =>
+        c.attendance_days.filter(Boolean).length >= 6 &&
+        c.attendance_days.filter(Boolean).length < 15
+    ).length;
+    const high = cadets.filter((c) => c.attendance_days.filter(Boolean).length >= 15).length;
     const perf = [
       { name: "Below 20%", value: low, color: "#ef4444" },
       { name: "20-50%", value: medium, color: "#eab308" },
@@ -203,21 +351,72 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     return { pie, perf };
   };
 
-  const selectedInst = institutions.find((i) => i.id === selectedInstitution);
   const { pie, perf } = buildCharts();
+  const selectedInst = institutions.find((i) => i.id === selectedInstitution);
 
-  // --- Institution List View ---
+  /* -------- Institution Selection and Add/Delete UI -------- */
   if (!selectedInstitution) {
     return (
       <div className="space-y-6">
-        <h2 className="text-2xl font-bold">Select {cadetType === "sw" ? "College" : "School"}</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold">
+            Select {cadetType === "sw" ? "College" : "School"}
+          </h2>
+          <div className="flex gap-2">
+            <Button onClick={() => setAddingInstitution(true)}>
+              + Add {cadetType === "sw" ? "College" : "School"}
+            </Button>
+          </div>
+        </div>
+
+        {addingInstitution && (
+          <div className="p-4 border rounded space-y-4 max-w-md">
+            <input
+              type="text"
+              placeholder={cadetType === "sw" ? "College Name" : "School Name"}
+              value={newInstitutionName}
+              onChange={(e) => setNewInstitutionName(e.target.value)}
+              className="w-full border px-2 py-1 rounded"
+              required
+            />
+            <select
+              value={newInstitutionType}
+              onChange={(e) => setNewInstitutionType(e.target.value as "sw" | "jw")}
+              className="w-full border px-2 py-1 rounded"
+            >
+              <option value="sw">College</option>
+              <option value="jw">School</option>
+            </select>
+            <div className="flex gap-2 justify-end">
+              <Button variant="secondary" onClick={() => setAddingInstitution(false)}>
+                Cancel
+              </Button>
+              <Button onClick={addInstitution}>Add</Button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {loadingInst ? (
             <div>Loading...</div>
           ) : (
             institutions.map((inst) => (
-              <Card key={inst.id} className="p-6 cursor-pointer hover:shadow" onClick={() => setSelectedInstitution(inst.id)}>
+              <Card
+                key={inst.id}
+                className="p-6 cursor-pointer hover:shadow flex justify-between items-center"
+                onClick={() => setSelectedInstitution(inst.id)}
+              >
                 <h3 className="text-lg font-semibold">{inst.name}</h3>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    deleteInstitution(inst.id);
+                  }}
+                >
+                  Delete
+                </Button>
               </Card>
             ))
           )}
@@ -226,22 +425,37 @@ const AttendanceView = ({ cadetType, role }: Props) => {
     );
   }
 
-  // --- Cadet Table View ---
+  /* -------- Main Attendance Render -------- */
   return (
     <div className="space-y-6">
+      {/* Attendance Section */}
       <div className="flex items-center justify-between">
         <div>
-          <Button variant="outline" onClick={() => setSelectedInstitution(null)}>← Back</Button>
+          <Button variant="outline" onClick={() => setSelectedInstitution(null)}>
+            ← Back
+          </Button>
           <h2 className="text-2xl font-bold mt-2">{selectedInst?.name}</h2>
         </div>
-        {(role === "co" || role === "ano") && (
-          <Button onClick={() => setAdding(true)} className="gap-2">
-            <Plus /> Add Cadet
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {(role === "co" || role === "ano") && (
+            <>
+              <Button onClick={() => setAdding(true)} className="gap-2">
+                <Plus /> Add Cadet
+              </Button>
+              <Button onClick={handleUpload} className="gap-2">
+                <Upload /> Upload Attendance
+              </Button>
+              {role === "co" && (
+                <Button onClick={downloadAttendance} className="gap-2">
+                  Download Attendance
+                </Button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
-      <Card className="p-2 overflow-auto">
+      <Card className="p-2 overflow-auto max-h-[300px]">
         <Table>
           <TableHeader>
             <TableRow>
@@ -252,23 +466,24 @@ const AttendanceView = ({ cadetType, role }: Props) => {
               <TableHead>No. of Camps</TableHead>
               <TableHead>Camp Names</TableHead>
               {DAY_LABELS.map((d) => (
-                <TableHead key={d} className="text-xs whitespace-nowrap">{d}</TableHead>
+                <TableHead key={d} className="text-xs whitespace-nowrap">
+                  {d}
+                </TableHead>
               ))}
               <TableHead>%</TableHead>
               <TableHead>Status</TableHead>
-              {(role === "co" || role === "ano") && <TableHead>Actions</TableHead>}
+              <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loadingCadets ? (
-              <TableRow><TableCell colSpan={DAYS + 9}>Loading cadets...</TableCell></TableRow>
-            ) : cadets.length === 0 ? (
-              <TableRow><TableCell colSpan={DAYS + 9}>No cadets found</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={DAYS + 9}>Loading...</TableCell>
+              </TableRow>
             ) : (
               cadets.map((c, i) => {
                 const presentCount = c.attendance_days.filter(Boolean).length;
                 const pct = Math.round((presentCount / DAYS) * 100);
-                const lastPresent = c.attendance_days[DAYS - 1] ?? c.is_present;
                 return (
                   <TableRow key={c.id}>
                     <TableCell>{i + 1}</TableCell>
@@ -277,40 +492,58 @@ const AttendanceView = ({ cadetType, role }: Props) => {
                     <TableCell>{c.rank}</TableCell>
                     <TableCell>{c.camps_attended ?? 0}</TableCell>
                     <TableCell>{c.camp_names?.join(", ") ?? "-"}</TableCell>
-                    {c.attendance_days.map((present, dayIndex) => (
-                      <TableCell key={dayIndex} className="p-1 text-center">
+
+                    {c.attendance_days.map((present, dayIdx) => (
+                      <TableCell key={dayIdx} className="p-1 text-center">
                         <button
-                          onClick={() => toggleCell(c.id, dayIndex)}
-                          disabled={
-                            (role === "ano" && present) || role === "ano" && editing // ANO: only allow click if day is 'A', never on 'P'
-                          }
-                          className={`px-2 py-1 rounded text-xs ${
-                            (role === "co" || (role === "ano" && !present)) ? "cursor-pointer" : "cursor-not-allowed opacity-50"
-                          }`}
+                          onClick={() => toggleCell(c.id, dayIdx)}
+                          className="px-2 py-1 rounded text-xs"
                         >
-                          <span className={present ? "bg-green-600 text-white px-2" : "bg-red-600 text-white px-2"}>
+                          <span
+                            className={`${
+                              present ? "bg-green-600" : "bg-red-600"
+                            } text-white px-2 rounded`}
+                          >
                             {present ? "P" : "A"}
                           </span>
                         </button>
                       </TableCell>
                     ))}
+
                     <TableCell>{pct}%</TableCell>
                     <TableCell>
-                      <span className={`px-2 py-1 rounded-full text-xs ${lastPresent ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
-                        {lastPresent ? "P" : "A"}
+                      <span
+                        className={`px-2 py-1 rounded-full text-xs ${
+                          c.is_present
+                            ? "bg-green-100 text-green-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {c.is_present ? "P" : "A"}
                       </span>
                     </TableCell>
-                    {role === "co" && (
-                      <TableCell>
+                    <TableCell>
+                      {role === "co" ? (
                         <div className="flex gap-2">
-                          <Button variant="ghost" size="sm" onClick={() => setEditing(c)}><Edit size={16} /></Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDelete(c.id)}><Trash2 size={16} /></Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setEditing(c)}
+                          >
+                            <Edit size={16} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(c.id)}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
                         </div>
-                      </TableCell>
-                    )}
-                    {role === "ano" && (
-                      <TableCell className="text-xs text-muted-foreground italic">Add-only</TableCell>
-                    )}
+                      ) : (
+                        <div className="text-gray-400 text-xs italic">Edit in-session</div>
+                      )}
+                    </TableCell>
                   </TableRow>
                 );
               })
@@ -319,13 +552,16 @@ const AttendanceView = ({ cadetType, role }: Props) => {
         </Table>
       </Card>
 
+      {/* Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card className="p-4">
           <h3 className="font-semibold mb-2">Present / Absent</h3>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie data={pie} dataKey="value" cx="50%" cy="50%" outerRadius={70} label>
-                {pie.map((p, i) => <Cell key={i} fill={p.color} />)}
+                {pie.map((p, i) => (
+                  <Cell key={i} fill={p.color} />
+                ))}
               </Pie>
               <Tooltip />
               <Legend />
@@ -337,7 +573,9 @@ const AttendanceView = ({ cadetType, role }: Props) => {
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie data={perf} dataKey="value" cx="50%" cy="50%" outerRadius={70} label>
-                {perf.map((p, i) => <Cell key={i} fill={p.color} />)}
+                {perf.map((p, i) => (
+                  <Cell key={i} fill={p.color} />
+                ))}
               </Pie>
               <Tooltip />
               <Legend />
@@ -346,103 +584,194 @@ const AttendanceView = ({ cadetType, role }: Props) => {
         </Card>
       </div>
 
-      {/* Add Modal */}
+      {/* Camps Section Below Attendance */}
+      <div className="mt-10">
+        <h3 className="text-xl font-semibold mb-4">Camps</h3>
+
+        <div className="flex gap-4 items-center mb-4 w-full max-w-xl">
+          <select
+            value={selectedCamp || ""}
+            onChange={(e) => setSelectedCamp(e.target.value || null)}
+            className="border rounded p-2 flex-grow"
+          >
+            <option value="">Select Camp</option>
+            {CAMPS.map((camp) => (
+              <option key={camp.id} value={camp.id}>
+                {camp.name}
+              </option>
+            ))}
+          </select>
+
+          {campInstitutions.length > 0 && (
+            <select
+              value={selectedCampInstitution || ""}
+              onChange={(e) => setSelectedCampInstitution(e.target.value || null)}
+              className="border rounded p-2 flex-grow"
+            >
+              <option value="">Select College/School</option>
+              {campInstitutions.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {selectedCamp && (
+          <img
+            src={CAMPS.find((camp) => camp.id === selectedCamp)?.picture_url}
+            alt="Camp"
+            className="mb-4 max-w-xs rounded shadow"
+          />
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {campCadets.length > 0 ? (
+            campCadets.map((cadet) => (
+              <Card key={cadet.id} className="p-4 flex items-center gap-4">
+                <img
+                  src={cadet.picture_url || "/images/default-cadet.jpg"}
+                  alt={cadet.name}
+                  className="w-20 h-20 rounded-full object-cover"
+                />
+                <div>
+                  <h4 className="font-semibold">{cadet.name}</h4>
+                  <p>Regimental No: {cadet.regimental_number}</p>
+                  <p>Rank: {cadet.rank}</p>
+                  <p>
+                    Camps Attended: {cadet.camps_attended} - {cadet.camp_names.join(", ")}
+                  </p>
+                </div>
+              </Card>
+            ))
+          ) : (
+            <p className="text-gray-500 italic">No cadets found for this camp and institution.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Add Cadet Modal */}
       {adding && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <Card className="w-full max-w-lg p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xl">Add Cadet</h3>
-              <Button variant="ghost" onClick={() => setAdding(false)}>Close</Button>
-            </div>
-            <div className="space-y-3">
-              <div><label>Name</label><input className="w-full border px-3 py-2" value={newCadet.name} onChange={(e) => setNewCadet({ ...newCadet, name: e.target.value })} /></div>
-              <div><label>Regimental Number</label><input className="w-full border px-3 py-2" value={newCadet.regimental_number} onChange={(e) => setNewCadet({ ...newCadet, regimental_number: e.target.value })} /></div>
-              <div><label>Rank</label><input className="w-full border px-3 py-2" value={newCadet.rank} onChange={(e) => setNewCadet({ ...newCadet, rank: e.target.value })} /></div>
-              <div><label>No. of Camps Attended</label><input type="number" className="w-full border px-3 py-2" value={newCadet.camps_attended} onChange={(e) => setNewCadet({ ...newCadet, camps_attended: Number(e.target.value) })} /></div>
-              <div><label>Camp Names (comma separated)</label><input className="w-full border px-3 py-2" value={newCadet.camp_names} onChange={(e) => setNewCadet({ ...newCadet, camp_names: e.target.value })} /></div>
-              <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button><Button onClick={submitAdd}>Add</Button></div>
-            </div>
-          </Card>
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded shadow-lg w-96">
+            <h3 className="text-lg font-bold mb-4">Add Cadet</h3>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitAdd();
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="text"
+                value={newCadet.name}
+                onChange={(e) => setNewCadet({ ...newCadet, name: e.target.value })}
+                placeholder="Name"
+                required
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="text"
+                value={newCadet.regimental_number}
+                onChange={(e) =>
+                  setNewCadet({ ...newCadet, regimental_number: e.target.value })
+                }
+                placeholder="Regimental Number"
+                required
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="text"
+                value={newCadet.rank}
+                onChange={(e) => setNewCadet({ ...newCadet, rank: e.target.value })}
+                placeholder="Rank"
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="number"
+                value={newCadet.camps_attended}
+                onChange={(e) =>
+                  setNewCadet({ ...newCadet, camps_attended: Number(e.target.value) })
+                }
+                placeholder="Number of Camps Attended"
+                className="w-full border p-2 rounded"
+                min={0}
+              />
+              <input
+                type="text"
+                value={newCadet.camp_names}
+                onChange={(e) => setNewCadet({ ...newCadet, camp_names: e.target.value })}
+                placeholder="Camp Names (comma separated)"
+                className="w-full border p-2 rounded"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={() => setAdding(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">Add</Button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Edit Modal only for 'co' */}
-      {editing && role === "co" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <Card className="w-full max-w-lg p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xl">Edit Cadet</h3>
-              <Button variant="ghost" onClick={() => setEditing(null)}>Close</Button>
+      {/* Edit Cadet Modal */}
+      {editing && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded shadow-lg w-96">
+            <h3 className="text-lg font-bold mb-4">Edit Cadet</h3>
+            <div className="space-y-2">
+              <input
+                type="text"
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                placeholder="Name"
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="text"
+                value={editing.regimental_number}
+                onChange={(e) => setEditing({ ...editing, regimental_number: e.target.value })}
+                placeholder="Regimental Number"
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="text"
+                value={editing.rank || ""}
+                onChange={(e) => setEditing({ ...editing, rank: e.target.value })}
+                placeholder="Rank"
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="number"
+                value={editing.camps_attended ?? 0}
+                onChange={(e) =>
+                  setEditing({ ...editing, camps_attended: +e.target.value })
+                }
+                placeholder="Number of Camps Attended"
+                className="w-full border p-2 rounded"
+              />
+              <input
+                type="text"
+                value={editing.camp_names?.join(", ") || ""}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    camp_names: e.target.value.split(",").map((s) => s.trim()),
+                  })
+                }
+                placeholder="Camp Names (comma separated)"
+                className="w-full border p-2 rounded"
+              />
             </div>
-            <div className="space-y-3">
-              <div><label>Name</label><input className="w-full border px-3 py-2" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
-              <div><label>Regimental Number</label><input className="w-full border px-3 py-2" value={editing.regimental_number} onChange={(e) => setEditing({ ...editing, regimental_number: e.target.value })} /></div>
-              <div><label>Rank</label><input className="w-full border px-3 py-2" value={editing.rank} onChange={(e) => setEditing({ ...editing, rank: e.target.value })} /></div>
-              <div>
-                <label>No. of Camps Attended</label>
-                <input
-                  type="number"
-                  className="w-full border px-3 py-2"
-                  value={editing.camps_attended ?? 0}
-                  onChange={(e) =>
-                    setEditing({ ...editing, camps_attended: Number(e.target.value) })
-                  }
-                />
-              </div>
-
-              <div>
-                <label>Camp Names (comma separated)</label>
-                <input
-                  className="w-full border px-3 py-2"
-                  value={editing.camp_names?.join(", ") ?? ""}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      camp_names: e.target.value.split(",").map((s) => s.trim()),
-                    })
-                  }
-                />
-              </div>
-              <div className="mt-2">
-                <h4 className="font-medium mb-2">Attendance (click to toggle)</h4>
-                <div className="overflow-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr>
-                        {DAY_LABELS.map((d) => (
-                          <th key={d} className="text-xs p-1">{d}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        {editing.attendance_days?.map((present, idx) => (
-                          <td key={idx} className="p-1 text-center">
-                            <button
-                              onClick={() => {
-                                const copy = (editing.attendance_days ?? Array(DAYS).fill(false)).slice();
-                                copy[idx] = !copy[idx];
-                                setEditing({ ...editing, attendance_days: copy });
-                              }}
-                              className={`px-2 py-1 rounded text-xs ${
-                                present ? "bg-green-600 text-white" : "bg-red-600 text-white"
-                              }`}
-                            >
-                              {present ? "P" : "A"}
-                            </button>
-                          </td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 mt-4">
-                <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button onClick={submitEdit}>Save</Button>
-              </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button onClick={() => setEditing(null)} variant="secondary">
+                Cancel
+              </Button>
+              <Button onClick={submitEdit}>Save</Button>
             </div>
-          </Card>
+          </div>
         </div>
       )}
     </div>
